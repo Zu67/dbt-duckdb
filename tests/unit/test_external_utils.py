@@ -219,6 +219,42 @@ class TestExternalUtils(unittest.TestCase):
             assert expected == self.adapter.external_hive_types(types, opts), opts
         assert self.adapter.external_hive_types({}, {}) is None
 
+    def test_external_yaml_partition_types(self):
+        class Col:
+            def __init__(self, name, data_type):
+                self.name = name
+                self.data_type = data_type
+
+        options = {"partition_by": "amount, flag"}
+        yaml_cols = {
+            "id": Col("id", "integer"),
+            "amount": Col("amount", "decimal(10,2)"),
+            "flag": Col("flag", "boolean"),
+        }
+        assert self.adapter.external_yaml_partition_types(options, yaml_cols) == {
+            "amount": "decimal(10,2)",
+            "flag": "boolean",
+        }
+        # dict-shaped columns, as in a serialized graph node
+        assert self.adapter.external_yaml_partition_types(
+            options,
+            {"amount": {"name": "amount", "data_type": "DECIMAL(10,2)"}},
+        ) == {"amount": "DECIMAL(10,2)"}
+        # no data_type: None, so an existing view or DuckDB's inference can be used
+        assert (
+            self.adapter.external_yaml_partition_types(
+                options, {"amount": Col("amount", None), "flag": Col("flag", None)}
+            )
+            is None
+        )
+        assert self.adapter.external_yaml_partition_types(options, {}) is None
+        assert self.adapter.external_yaml_partition_types({}, yaml_cols) is None
+        # names matched case-insensitively
+        assert self.adapter.external_yaml_partition_types(
+            {"PARTITION_BY": "Amount"},
+            {"amount": Col("amount", "decimal(10,2)")},
+        ) == {"amount": "decimal(10,2)"}
+
     def test_external_write_options_normalizes_keys_in_place(self):
         # the external materialization reads the format and compression back from the dict
         opts = {"FORMAT": "CSV", "COMPRESSION": "gzip"}

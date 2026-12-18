@@ -603,6 +603,34 @@ class DuckDBAdapter(SQLAdapter):
         return {c.column: c.dtype for c in columns if c.column.lower() in partition_columns}
 
     @available
+    def external_yaml_partition_types(
+        self, rendered_options: dict, yaml_columns: Any
+    ) -> Optional[dict]:
+        """The partition column types declared as data_type on the model's YAML columns.
+
+        register_upstream_external_models has no temp relation to take types from.
+        YAML data_type is used when present (including on a fresh database); None
+        means none of the partition columns declared a type, so an existing view
+        or DuckDB's hive inference can be used instead.
+        """
+        partition_columns = self._external_partition_columns(rendered_options)
+        if not partition_columns:
+            return None
+        types: dict[str, str] = {}
+        columns = yaml_columns or {}
+        items = columns.items() if hasattr(columns, "items") else []
+        for key, col in items:
+            if isinstance(col, dict):
+                name = col.get("name") or key
+                data_type = col.get("data_type")
+            else:
+                name = getattr(col, "name", None) or key
+                data_type = getattr(col, "data_type", None)
+            if data_type and str(name).lower() in partition_columns:
+                types[str(name)] = str(data_type)
+        return types or None
+
+    @available
     def external_hive_types(self, partition_types: dict, read_options: dict) -> Optional[dict]:
         """The hive_types to read an external model's partition columns back with,
         or None when there are none to pass.
